@@ -1,0 +1,61 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: secreto
+          MARIADB_DATABASE: check_point_pruebas
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+
+    env:
+      DB_CONNECTION: mariadb
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: secreto
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, pdo_mysql, gd, ffi
+          coverage: none
+
+      - name: Instalar dependencias
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Preparar entorno
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Caché de modelos faciales
+        uses: actions/cache@v4
+        with:
+          path: storage/app/modelos
+          key: modelos-faciales-${{ hashFiles('config/facial.php') }}
+
+      - name: Modelos faciales
+        run: php artisan facial:descargar-modelos
+
+      - name: Estilo (Pint)
+        run: vendor/bin/pint --test
+
+      - name: Pruebas
+        run: php artisan test

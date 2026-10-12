@@ -1,0 +1,51 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "php",
+      "runtimeArgs": [
+        "artisan",
+        "serve",
+        "--host=127.0.0.1",
+        "--port=8000",
+        "--no-reload"
+      ],
+      "port": 8000,
+      "env": {
+        "PHP_INI_SCAN_DIR": "C:\\Users\\Ivan Zamora\\Documents\\ProyectoIBS\\check_point_api\\.claude\\php"
+      }
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../check_point_web",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3000"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "movil-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../check_point_movil",
+        "run",
+        "web",
+        "--",
+        "--port",
+        "8081"
+      ],
+      "env": {
+        "CI": "1"
+      },
+      "port": 8081
+    }
+  ]
+}

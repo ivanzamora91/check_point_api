@@ -29,3 +29,11 @@ Homestead.json
 .env.production
 .phpactor.json
 auth.json
+
+# Extra
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+/database/database.sqlite
