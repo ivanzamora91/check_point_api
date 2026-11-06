@@ -28,7 +28,7 @@ class DepartamentoController extends CatalogoController
 
     protected function relacionesListado(): array
     {
-        return ['division'];
+        return ['division', 'jefe.usuario'];
     }
 
     public function update(SolicitudCatalogo $request, Empresa $empresa, Departamento $departamento): CatalogoResource

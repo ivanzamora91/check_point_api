@@ -11,6 +11,9 @@ return [
     // Contraseña de los usuarios de DemoSeeder (sólo desarrollo).
     'demo_contrasena' => env('DEMO_CONTRASENA'),
 
+    // Dirección del portal web (enlaces de los correos).
+    'portal_url' => rtrim(env('KRON_PORTAL_URL', 'http://localhost:3000'), '/'),
+
     // Zona horaria con la que se decide si una suscripción ya venció y cuándo corre la revisión diaria.
     'zona_horaria' => env('CHECKPOINT_ZONA_HORARIA', 'America/Mexico_City'),
 

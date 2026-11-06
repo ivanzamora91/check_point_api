@@ -76,6 +76,27 @@ it('nadie de otra cuenta llega a ninguna ruta de una empresa ajena', function ()
     $this->getJson('/api/v1/cuenta/reportes/checadas?desde=2026-03-01&hasta=2026-03-04')->assertOk()->assertJsonCount(0, 'filas');
 });
 
+it('el administrador del sistema opera la plataforma pero no ve ni toca datos de las empresas clientes', function () {
+    Sanctum::actingAs(Usuario::factory()->sistema()->create());
+
+    foreach (rutasDeEmpresa() as $uri) {
+        $url = str_replace(['{empresa}', '{empleado}'], [(string) $this->empresaA->id, (string) $this->empleadoA->id], $uri);
+        $estado = $this->getJson('/'.$url)->status();
+        expect($estado)->toBe(404, "{$uri} respondió {$estado} al administrador del sistema");
+    }
+    $this->putJson("/api/v1/empresas/{$this->empresaA->id}/turnos/{$this->turnoA}", ['nombre' => 'Cambiado'])->assertNotFound();
+    $this->postJson("/api/v1/empresas/{$this->empresaA->id}/empleados", [
+        'numero_empleado' => '9', 'nombre' => 'X', 'apellido_paterno' => 'Y', 'fecha_alta' => '2026-03-01',
+    ])->assertNotFound();
+
+    // Lo suyo sigue funcionando: tablero global, cuentas y planes.
+    $this->getJson('/api/v1/sistema/tablero')->assertOk();
+    $this->getJson('/api/v1/sistema/cuentas')->assertOk();
+    $this->getJson("/api/v1/sistema/cuentas/{$this->cuentaA->id}")->assertOk();
+    $this->getJson('/api/v1/sistema/planes')->assertOk();
+    $this->getJson('/api/v1/autenticacion/yo')->assertOk()->assertJsonPath('data.empresas', []);
+});
+
 it('un registro de una empresa no se alcanza por la ruta de otra empresa de la misma cuenta', function () {
     $a = $this->empresaA->id;
     $a2 = $this->empresaA2->id;

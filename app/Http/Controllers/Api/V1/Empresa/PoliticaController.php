@@ -32,6 +32,8 @@ class PoliticaController extends Controller
             ->where('activo', true)
             ->with('empresa', 'versiones.ubicaciones', 'versiones.creador')
             ->get()
+            // Las excepciones terminadas ya no se listan (su historial sigue en la base).
+            ->filter(fn ($p) => $p->nivel === PoliticaAsistencia::EMPRESA || $this->politicas->sigueVigente($p))
             ->sortBy(fn ($p) => array_search($p->nivel, array_reverse(PoliticaAsistencia::PRIORIDAD), true))
             ->values();
 
@@ -69,6 +71,16 @@ class PoliticaController extends Controller
         $this->politicas->finalizar($politica, $request->input('fecha'));
 
         return response()->noContent();
+    }
+
+    /** Descarta el cambio programado que aún no empieza; la versión anterior sigue rigiendo. */
+    public function cancelarProgramada(Empresa $empresa, PoliticaAsistencia $politica): JsonResponse
+    {
+        $this->politicas->cancelarProgramada($politica);
+
+        return $politica->exists
+            ? $this->respuesta($politica->refresh())
+            : response()->json(['data' => null]);
     }
 
     /** Reglas que aplican a un empleado en una fecha y de qué nivel viene cada una. */

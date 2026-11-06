@@ -36,6 +36,9 @@ return [
     // ojos, en anchos entre ojos) debe variar al menos esto. Una foto impresa no cambia esa proporción al moverla.
     'giro_minimo_prueba_vida' => (float) env('FACIAL_GIRO_MINIMO', 0.18),
 
+    // Kiosco automático: quien sigue frente a la cámara tras checar no registra otra checada en este lapso.
+    'minutos_entre_checadas_kiosco' => (int) env('FACIAL_MINUTOS_ENTRE_CHECADAS_KIOSCO', 2),
+
     // Capturas para registrar el rostro de un empleado.
     'capturas_minimas' => 3,
     'capturas_maximas' => 5,

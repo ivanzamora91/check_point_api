@@ -11,6 +11,9 @@ class Puesto extends ModeloBase
 
     protected $table = 'puestos';
 
+    /** clave_externa = PUESTO_NO_ID de Microsip (importación). */
+    protected $fillable = ['clave_externa'];
+
     public static function columnaAsignacion(): string
     {
         return 'puesto_id';

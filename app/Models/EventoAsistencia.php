@@ -34,6 +34,9 @@ class EventoAsistencia extends ModeloBase
 
     public const ORIGEN_MOVIL = 'movil';
 
+    /** El propio empleado desde el portal web. */
+    public const ORIGEN_WEB = 'web';
+
     public const ORIGEN_MANUAL = 'manual';
 
     public const ORIGEN_KIOSCO = 'kiosco';

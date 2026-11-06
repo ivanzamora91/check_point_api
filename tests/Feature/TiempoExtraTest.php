@@ -6,6 +6,7 @@ use App\Models\Empleado;
 use App\Models\Empresa;
 use App\Models\Jornada;
 use App\Models\Plan;
+use App\Models\SolicitudTiempoExtra;
 use App\Models\Suscripcion;
 use App\Models\Usuario;
 use App\Servicios\ServicioCredenciales;
@@ -148,4 +149,97 @@ it('el extra se solicita dentro de 30 días y el solicitante puede retirarlo', f
     $this->travelTo('2026-04-15 18:00:00');
     $this->postJson('/api/v1/mi/tiempo-extra', ['jornada_id' => lunesVigente()->id, 'minuto_solicitado' => 60, 'motivo' => 'Tarde'])
         ->assertStatus(422)->assertJsonPath('codigo', 'FUERA_DE_PLAZO');
+});
+
+it('el autorizador autoriza directo el extra calculado, sin que nadie lo pida', function () {
+    Sanctum::actingAs($this->autorizador);
+
+    $this->getJson("{$this->base}/tiempo-extra/por-autorizar")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.jornada_id', lunesVigente()->id)
+        ->assertJsonPath('data.0.minuto_extra_calculado', 120)
+        ->assertJsonPath('data.0.salida_real', '19:00')
+        ->assertJsonPath('data.0.justificacion', null);
+
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => [lunesVigente()->id], 'decision' => 'aprobar'])
+        ->assertOk()->assertJsonPath('data.procesadas', 1);
+
+    expect(lunesVigente()->minuto_extra_autorizado)->toBe(120);
+    // Queda registrado: el autorizador como solicitante y revisor.
+    expect(SolicitudTiempoExtra::sole())
+        ->estatus->toBe('aprobada')
+        ->minuto_aprobado->toBe(120)
+        ->solicitado_por->toBe($this->autorizador->id)
+        ->revisado_por->toBe($this->autorizador->id);
+
+    $this->getJson("{$this->base}/tiempo-extra/por-autorizar")->assertJsonCount(0, 'data');
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => [lunesVigente()->id], 'decision' => 'rechazar', 'comentario' => 'No'])
+        ->assertStatus(422)->assertJsonPath('mensaje', 'El extra de ese día ya se autorizó o rechazó.');
+
+    // Sin plazo para autorizar: RH puede cerrar semanas pasadas.
+    $this->travelTo('2026-05-15 18:00:00');
+    expect(lunesVigente()->minuto_extra_autorizado)->toBe(120);
+});
+
+it('la justificación del empleado aparece en la bandeja y se resuelve al autorizar el día', function () {
+    Sanctum::actingAs($this->usuarioEmpleado);
+    $this->postJson('/api/v1/mi/tiempo-extra', ['jornada_id' => lunesVigente()->id, 'minuto_solicitado' => 90, 'motivo' => 'Inventario'])->assertCreated();
+
+    Sanctum::actingAs($this->autorizador);
+    $this->getJson("{$this->base}/tiempo-extra/por-autorizar")
+        ->assertJsonPath('data.0.justificacion.motivo', 'Inventario')
+        ->assertJsonPath('data.0.justificacion.minuto_solicitado', 90);
+
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", [
+        'jornada_ids' => [lunesVigente()->id], 'decision' => 'parcial', 'minuto_aprobado' => 60, 'comentario' => 'Una hora',
+    ])->assertOk();
+
+    expect(SolicitudTiempoExtra::sole())->estatus->toBe('parcial')->solicitado_por->toBe($this->usuarioEmpleado->id);
+    expect(lunesVigente()->minuto_extra_autorizado)->toBe(60);
+});
+
+it('autoriza o rechaza por lote y nadie autoriza su propio extra', function () {
+    checadaRh('entrada', '2026-03-03 08:00');
+    checadaRh('salida', '2026-03-03 18:30');
+    $martes = Jornada::where('empleado_id', $this->empleado->id)->whereDate('fecha', '2026-03-03')->where('es_vigente', true)->sole();
+
+    // El empleado con permiso de autorizar no puede autorizar lo suyo.
+    asignarRol($this->usuarioEmpleado, 'autorizador_tiempo_extra', $this->empresa);
+    Sanctum::actingAs($this->usuarioEmpleado);
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => [lunesVigente()->id], 'decision' => 'aprobar'])
+        ->assertStatus(422)->assertJsonPath('mensaje', 'Otra persona debe autorizar su tiempo extra.');
+
+    Sanctum::actingAs($this->autorizador);
+    $ids = [lunesVigente()->id, $martes->id];
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => $ids, 'decision' => 'parcial', 'minuto_aprobado' => 30, 'comentario' => 'x'])
+        ->assertStatus(422)->assertJsonPath('codigo', 'PARCIAL_UN_DIA');
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => $ids, 'decision' => 'rechazar'])
+        ->assertStatus(422)->assertJsonValidationErrors(['comentario'], 'errores');
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => $ids, 'decision' => 'rechazar', 'comentario' => 'No se pidió'])
+        ->assertOk()->assertJsonPath('data.procesadas', 2)->assertJsonPath('data.errores', []);
+
+    expect(lunesVigente()->minuto_extra_autorizado)->toBe(0)
+        ->and($martes->refresh()->minuto_extra_autorizado)->toBe(0);
+});
+
+it('si el empleado justifica un día rechazado, vuelve a la bandeja; el empleado ve si se decidió sin justificación', function () {
+    Sanctum::actingAs($this->autorizador);
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => [lunesVigente()->id], 'decision' => 'rechazar', 'comentario' => 'No se pidió'])
+        ->assertOk();
+
+    Sanctum::actingAs($this->usuarioEmpleado);
+    $this->getJson('/api/v1/mi/tiempo-extra')->assertJsonPath('data.0.solicitud.estatus', 'rechazada')->assertJsonPath('data.0.solicitud.es_directa', true);
+    $this->postJson('/api/v1/mi/tiempo-extra', ['jornada_id' => lunesVigente()->id, 'minuto_solicitado' => 120, 'motivo' => 'Me pidieron cerrar el inventario'])
+        ->assertCreated();
+
+    Sanctum::actingAs($this->autorizador);
+    $this->getJson("{$this->base}/tiempo-extra/por-autorizar")
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.justificacion.motivo', 'Me pidieron cerrar el inventario');
+    $this->postJson("{$this->base}/tiempo-extra/autorizacion", ['jornada_ids' => [lunesVigente()->id], 'decision' => 'aprobar'])->assertOk();
+
+    expect(lunesVigente()->minuto_extra_autorizado)->toBe(120);
+    Sanctum::actingAs($this->usuarioEmpleado);
+    $this->getJson('/api/v1/mi/tiempo-extra')->assertJsonPath('data.0.solicitud.estatus', 'aprobada')->assertJsonPath('data.0.solicitud.es_directa', false);
 });

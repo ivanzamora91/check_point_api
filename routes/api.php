@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AgenteMicrosip\AgenteMicrosipController as AgenteMicrosip;
 use App\Http\Controllers\Api\V1\AutenticacionController;
 use App\Http\Controllers\Api\V1\Cuenta;
 use App\Http\Controllers\Api\V1\Empresa;
@@ -20,6 +21,20 @@ Route::prefix('v1')->group(function () {
             Route::get('estado', [DispositivoKiosco::class, 'estado'])->name('estado');
             Route::post('checadas', [DispositivoKiosco::class, 'checar'])->name('checadas');
         });
+        // Detección para iniciar la checada sola: más frecuente que una checada, con su propio límite.
+        Route::post('deteccion', [DispositivoKiosco::class, 'detectar'])
+            ->middleware(['kiosco', 'throttle:kiosco-deteccion'])
+            ->name('deteccion');
+    });
+
+    // Agente de Microsip (PC de RH): se vincula con un código y luego usa su propia credencial.
+    Route::prefix('agente-microsip')->name('agente-microsip.')->controller(AgenteMicrosip::class)->group(function () {
+        Route::post('vinculacion', 'vincular')->middleware('throttle:inicio-sesion')->name('vinculacion');
+        Route::middleware(['agente.microsip', 'throttle:agente-microsip'])->group(function () {
+            Route::post('latido', 'latido')->name('latido');
+            Route::post('ordenes/toma', 'tomarOrden')->name('ordenes.toma');
+            Route::post('ordenes/{orden}/resultado', 'reportarResultado')->name('ordenes.resultado');
+        });
     });
 
     Route::middleware('auth:sanctum')->group(function () {
@@ -39,6 +54,17 @@ Route::prefix('v1')->group(function () {
             Route::middleware('cuenta.vigente')->prefix('mi')->name('mi.')->controller(Mi\PermisoController::class)->group(function () {
                 Route::get('permisos', 'index')->name('permisos.index');
                 Route::post('permisos', 'store')->name('permisos.store');
+                Route::post('permisos/{permiso}/cancelacion', 'retirar')->name('permisos.cancelacion');
+            });
+            // Vacaciones del empleado y, si es jefe directo, de su equipo (aprueba por la relación).
+            Route::middleware('cuenta.vigente')->prefix('mi')->name('mi.')->controller(Mi\VacacionesController::class)->group(function () {
+                Route::get('vacaciones', 'index')->name('vacaciones.index');
+                Route::get('vacaciones/dias', 'dias')->name('vacaciones.dias');
+                Route::post('vacaciones', 'store')->name('vacaciones.store');
+                Route::post('vacaciones/{permiso}/retiro', 'retirar')->name('vacaciones.retiro');
+                Route::get('equipo/vacaciones', 'equipo')->name('equipo.vacaciones');
+                Route::post('equipo/vacaciones/{permiso}/aprobacion', 'aprobar')->name('equipo.vacaciones.aprobacion');
+                Route::post('equipo/vacaciones/{permiso}/rechazo', 'rechazar')->name('equipo.vacaciones.rechazo');
             });
             Route::middleware('cuenta.vigente')->prefix('mi')->name('mi.')->controller(Mi\TiempoExtraController::class)->group(function () {
                 Route::get('tiempo-extra', 'index')->name('tiempo-extra.index');
@@ -63,6 +89,12 @@ Route::prefix('v1')->group(function () {
 
                 Route::post('usuarios/{usuario}/restablecimiento-contrasena', [Sistema\UsuarioController::class, 'restablecerContrasena'])
                     ->name('usuarios.restablecimiento');
+
+                // Modo soporte (sólo lectura, auditado en la plataforma).
+                Route::post('cuentas/{cuenta}/soporte', [Sistema\SoporteController::class, 'iniciar'])->name('soporte.iniciar');
+                Route::get('cuentas/{cuenta}/soporte', [Sistema\SoporteController::class, 'historial'])->name('soporte.historial');
+                Route::get('cuentas/{cuenta}/soporte/{sesion}', [Sistema\SoporteController::class, 'accesos'])->name('soporte.accesos');
+                Route::delete('soporte', [Sistema\SoporteController::class, 'cerrar'])->name('soporte.cerrar');
             });
 
             // Administrador de la cuenta contratante.
@@ -121,6 +153,8 @@ Route::prefix('v1')->group(function () {
                             ->middleware('can:empleados.ver,empresa')->name('empleados.index');
                         Route::post('empleados', [Empresa\EmpleadoController::class, 'store'])
                             ->middleware('can:empleados.crear,empresa')->name('empleados.store');
+                        Route::get('empleados/opciones', [Empresa\EmpleadoController::class, 'opciones'])
+                            ->middleware('can:empleados.ver,empresa')->name('empleados.opciones');
                         Route::get('empleados/plantilla-importacion', [Empresa\ImportacionEmpleadosController::class, 'plantilla'])
                             ->middleware('can:empleados.importar,empresa')->name('empleados.plantilla');
                         Route::post('empleados/importacion', [Empresa\ImportacionEmpleadosController::class, 'store'])
@@ -153,6 +187,8 @@ Route::prefix('v1')->group(function () {
                             Route::post('politicas', [Empresa\PoliticaController::class, 'store'])->name('politicas.store');
                             Route::put('politicas/{politica}', [Empresa\PoliticaController::class, 'update'])->name('politicas.update');
                             Route::delete('politicas/{politica}', [Empresa\PoliticaController::class, 'destroy'])->name('politicas.destroy');
+                            Route::delete('politicas/{politica}/programada', [Empresa\PoliticaController::class, 'cancelarProgramada'])
+                                ->name('politicas.cancelar-programada');
                         });
                         Route::get('empleados/{empleado}/politica-efectiva', [Empresa\PoliticaController::class, 'efectiva'])
                             ->middleware('can:empleados.ver,empresa')->name('empleados.politica');
@@ -227,6 +263,10 @@ Route::prefix('v1')->group(function () {
                             Route::post('tiempo-extra', [Empresa\TiempoExtraController::class, 'store'])->name('tiempo-extra.store');
                             Route::post('tiempo-extra/{solicitud}/cancelacion', [Empresa\TiempoExtraController::class, 'cancelar'])->name('tiempo-extra.cancelacion');
                         });
+                        Route::middleware('can:tiempo_extra.autorizar,empresa')->group(function () {
+                            Route::get('tiempo-extra/por-autorizar', [Empresa\TiempoExtraController::class, 'porAutorizar'])->name('tiempo-extra.por-autorizar');
+                            Route::post('tiempo-extra/autorizacion', [Empresa\TiempoExtraController::class, 'autorizar'])->name('tiempo-extra.autorizacion');
+                        });
                         Route::post('tiempo-extra/{solicitud}/revision', [Empresa\TiempoExtraController::class, 'revisar'])
                             ->middleware('can:tiempo_extra.autorizar,empresa')->name('tiempo-extra.revision');
 
@@ -241,6 +281,58 @@ Route::prefix('v1')->group(function () {
                             Route::post('kioscos', 'store')->name('kioscos.store');
                             Route::put('kioscos/{kiosco}', 'update')->name('kioscos.update');
                             Route::post('kioscos/{kiosco}/codigo', 'codigo')->name('kioscos.codigo');
+                        });
+
+                        // Integración con Microsip Nómina: agentes (vincular) y órdenes (exportar o revertir).
+                        Route::middleware('can:integracion.administrar,empresa')->controller(Empresa\AgenteMicrosipController::class)->group(function () {
+                            Route::get('agentes-microsip', 'index')->name('agentes-microsip.index');
+                            Route::post('agentes-microsip', 'store')->name('agentes-microsip.store');
+                            Route::put('agentes-microsip/{agente}', 'update')->name('agentes-microsip.update');
+                            Route::post('agentes-microsip/{agente}/codigo', 'codigo')->name('agentes-microsip.codigo');
+                        });
+                        Route::middleware('can:microsip.exportar,empresa')->controller(Empresa\OrdenMicrosipController::class)->group(function () {
+                            Route::get('ordenes-microsip', 'index')->name('ordenes-microsip.index');
+                            Route::post('ordenes-microsip', 'store')->name('ordenes-microsip.store');
+                            Route::get('ordenes-microsip/{orden}', 'show')->name('ordenes-microsip.show');
+                        });
+                        Route::middleware('can:microsip.exportar,empresa')->controller(Empresa\PrenominaController::class)->group(function () {
+                            Route::get('prenomina', 'show')->name('prenomina.show');
+                            Route::post('prenomina/exportacion', 'exportar')->name('prenomina.exportacion');
+                        });
+                        Route::middleware('can:empleados.importar,empresa')->controller(Empresa\ImportacionMicrosipController::class)->group(function () {
+                            Route::post('importaciones-microsip', 'store')->name('importaciones-microsip.store');
+                            Route::get('importaciones-microsip/{orden}', 'show')->name('importaciones-microsip.show');
+                            Route::post('importaciones-microsip/{orden}/aplicacion', 'aplicar')->name('importaciones-microsip.aplicacion');
+                        });
+
+                        // Vacaciones (plan, sección 14): política, saldos, carga inicial y solicitudes.
+                        Route::controller(Empresa\VacacionesController::class)->prefix('vacaciones')->name('vacaciones.')->group(function () {
+                            Route::get('politica', 'politica')->middleware('can:vacaciones.ver,empresa')->name('politica');
+                            Route::put('politica', 'guardarPolitica')->middleware('can:vacaciones.administrar,empresa')->name('politica.update');
+                            Route::middleware('can:vacaciones.ver,empresa')->group(function () {
+                                Route::get('saldos', 'saldos')->name('saldos');
+                                Route::get('empleados/{empleado}', 'empleado')->name('empleado');
+                                Route::get('solicitudes', 'solicitudes')->name('solicitudes.index');
+                                Route::get('dias', 'dias')->name('dias');
+                            });
+                            Route::middleware('can:vacaciones.administrar,empresa')->group(function () {
+                                Route::post('empleados/{empleado}/ajustes', 'ajustar')->name('ajustes');
+                                Route::post('empleados/{empleado}/periodos', 'guardarPeriodo')->name('periodos');
+                                Route::get('plantilla', 'plantilla')->name('plantilla');
+                                Route::post('carga', 'cargar')->name('carga');
+                                Route::post('solicitudes', 'registrar')->name('solicitudes.store');
+                                Route::post('solicitudes/{permiso}/cancelacion', 'cancelar')->name('solicitudes.cancelacion');
+                                // Microsip: documentos de lo autorizado y carga inicial del saldo (con el agente de la PC de RH).
+                                Route::get('microsip', 'pendientesMicrosip')->name('microsip');
+                                Route::post('microsip/registro', 'registrarEnMicrosip')->name('microsip.registro');
+                                Route::post('microsip/saldos', 'leerSaldosMicrosip')->name('microsip.saldos');
+                                Route::get('microsip/saldos/{orden}', 'revisarSaldosMicrosip')->name('microsip.saldos.show');
+                                Route::post('microsip/saldos/{orden}/aplicacion', 'aplicarSaldosMicrosip')->name('microsip.saldos.aplicacion');
+                            });
+                            Route::middleware('can:vacaciones.autorizar,empresa')->group(function () {
+                                Route::post('solicitudes/{permiso}/aprobacion', 'aprobar')->name('solicitudes.aprobacion');
+                                Route::post('solicitudes/{permiso}/rechazo', 'rechazar')->name('solicitudes.rechazo');
+                            });
                         });
 
                         // Tablero y reportes (con el ámbito del usuario).

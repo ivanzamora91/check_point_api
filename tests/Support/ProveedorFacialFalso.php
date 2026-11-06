@@ -40,6 +40,11 @@ final class ProveedorFacialFalso implements ProveedorFacial
         );
     }
 
+    public function detectar(string $imagen): RostroDetectado
+    {
+        return $this->analizar($imagen)->rostro;
+    }
+
     public function similitud(array $plantillaA, array $plantillaB): float
     {
         return array_sum(array_map(fn ($a, $b) => $a * $b, $plantillaA, $plantillaB));

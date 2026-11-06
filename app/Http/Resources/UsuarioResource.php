@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\TipoUsuario;
 use App\Models\Usuario;
+use App\Support\CatalogoPermisos;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -17,6 +18,7 @@ class UsuarioResource extends JsonResource
     public function toArray(Request $request): array
     {
         $accesoTotal = $this->esAdministradorSistema() || $this->esAdministradorCuenta();
+        $soporte = $this->sesionSoporteVigente();
 
         return [
             'id' => $this->id,
@@ -40,8 +42,14 @@ class UsuarioResource extends JsonResource
                 'departamento' => $this->empleado->asignacionVigente?->departamento?->nombre,
                 'puesto' => $this->empleado->asignacionVigente?->puesto?->nombre,
             ] : null),
-            // El administrador del sistema consulta empresas desde su panel; no se listan aquí.
-            'empresas' => $this->esAdministradorSistema() ? [] : $this->empresasAccesibles()
+            // Modo soporte del administrador del sistema: cuenta que consulta y hasta cuándo.
+            'soporte' => $soporte ? [
+                'cuenta' => ['id' => $soporte->cuenta_id, 'nombre' => $soporte->cuenta?->nombre],
+                'motivo' => $soporte->motivo,
+                'fecha_vencimiento' => $soporte->fecha_vencimiento->toIso8601String(),
+            ] : null,
+            // El administrador del sistema sólo ve empresas en modo soporte, y sólo con permisos de consulta.
+            'empresas' => $this->esAdministradorSistema() && ! $soporte ? [] : $this->empresasAccesibles()
                 ->where('activo', true)
                 ->orderBy('nombre')
                 ->get(['id', 'clave', 'nombre'])
@@ -49,7 +57,11 @@ class UsuarioResource extends JsonResource
                     'id' => $empresa->id,
                     'clave' => $empresa->clave,
                     'nombre' => $empresa->nombre,
-                    'permisos' => $accesoTotal ? ['*'] : $this->permisosEn($empresa->id),
+                    'permisos' => match (true) {
+                        $soporte !== null => CatalogoPermisos::deConsulta(),
+                        $accesoTotal => ['*'],
+                        default => $this->permisosEn($empresa->id),
+                    },
                 ]),
         ];
     }

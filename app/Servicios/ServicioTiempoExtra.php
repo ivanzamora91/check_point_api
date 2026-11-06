@@ -10,8 +10,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Tiempo extra en tres pasos separados: el motor lo calcula, alguien lo solicita (el empleado o su
- * supervisor) y otra persona lo autoriza total o parcialmente. Lo autorizado queda en la jornada.
+ * Tiempo extra: el motor lo calcula de las checadas y quien tiene `tiempo_extra.autorizar` lo autoriza
+ * directamente sobre el día (total, parcial o rechazado), uno por uno o por lote. El empleado o su supervisor
+ * pueden justificarlo antes (una "solicitud" con motivo), pero no es requisito. Lo autorizado queda en la jornada.
+ * Cada decisión queda registrada en solicitudes_tiempo_extra; la autorización directa la registra el propio
+ * autorizador como solicitante (solicitado_por = revisado_por).
  */
 class ServicioTiempoExtra
 {
@@ -77,6 +80,12 @@ class ServicioTiempoExtra
             throw new ErrorNegocio('AUTORIZACION_PROPIA', 'Otra persona debe autorizar esta solicitud.', 403);
         }
 
+        return $this->decidir($solicitud, $decision, $minutos, $comentario, $usuario);
+    }
+
+    /** Registra la decisión y la anota en la jornada vigente del día. */
+    private function decidir(SolicitudTiempoExtra $solicitud, string $decision, ?int $minutos, ?string $comentario, Usuario $usuario): SolicitudTiempoExtra
+    {
         $aprobado = match ($decision) {
             'aprobar' => $solicitud->minuto_solicitado,
             'parcial' => $minutos,
@@ -109,6 +118,83 @@ class ServicioTiempoExtra
         });
 
         return $solicitud;
+    }
+
+    /**
+     * Autoriza (o rechaza) el extra calculado de un día sin que nadie lo haya pedido. Si el empleado o su
+     * supervisor lo justificaron, se resuelve esa solicitud. Sin plazo: RH puede autorizar semanas pasadas.
+     *
+     * @param  'aprobar'|'parcial'|'rechazar'  $decision  aprobar = todo lo calculado (o lo solicitado, si hay justificación)
+     */
+    public function autorizarJornada(Jornada $jornada, string $decision, ?int $minutos, ?string $comentario, Usuario $usuario): SolicitudTiempoExtra
+    {
+        if (! $jornada->es_vigente) {
+            throw new ErrorNegocio('JORNADA_NO_VIGENTE', 'La jornada se recalculó; actualice la página e intente de nuevo.', 422);
+        }
+
+        if ($jornada->minuto_extra_calculado === 0) {
+            throw new ErrorNegocio('SIN_TIEMPO_EXTRA', 'Ese día no tiene tiempo extra calculado.', 422);
+        }
+
+        if ($jornada->empleado->usuario_id === $usuario->id) {
+            throw new ErrorNegocio('AUTORIZACION_PROPIA', 'Otra persona debe autorizar su tiempo extra.', 403);
+        }
+
+        return DB::transaction(function () use ($jornada, $decision, $minutos, $comentario, $usuario) {
+            $existente = SolicitudTiempoExtra::where('empleado_id', $jornada->empleado_id)
+                ->whereDate('fecha', $jornada->fecha)
+                ->whereIn('estatus', [...SolicitudTiempoExtra::ACTIVAS, SolicitudTiempoExtra::RECHAZADA])
+                ->lockForUpdate()
+                ->latest('id')
+                ->first();
+
+            if ($existente && $existente->estatus !== SolicitudTiempoExtra::PENDIENTE) {
+                throw new ErrorNegocio('EXTRA_YA_REVISADO', 'El extra de ese día ya se autorizó o rechazó.', 422);
+            }
+
+            // Justificado por el empleado o su supervisor: se resuelve su solicitud.
+            if ($existente) {
+                return $this->revisar($existente, $decision, $minutos, $comentario, $usuario);
+            }
+
+            $solicitud = SolicitudTiempoExtra::create([
+                'empresa_id' => $jornada->empresa_id,
+                'empleado_id' => $jornada->empleado_id,
+                'fecha' => $jornada->fecha->toDateString(),
+                'jornada_id' => $jornada->id,
+                'minuto_calculado' => $jornada->minuto_extra_calculado,
+                'minuto_solicitado' => $jornada->minuto_extra_calculado,
+                'motivo' => SolicitudTiempoExtra::MOTIVO_DIRECTA,
+                'estatus' => SolicitudTiempoExtra::PENDIENTE,
+                'solicitado_por' => $usuario->id,
+            ]);
+
+            return $this->decidir($solicitud, $decision, $minutos, $comentario, $usuario);
+        });
+    }
+
+    /**
+     * Varias jornadas con la misma decisión (aprobar todo lo calculado o rechazar). Cada una por separado:
+     * las que no se pueden se reportan sin detener las demás.
+     *
+     * @param  iterable<Jornada>  $jornadas
+     * @param  'aprobar'|'rechazar'  $decision
+     * @return array{procesadas: int, errores: list<array{jornada_id: int, mensaje: string}>}
+     */
+    public function autorizarLote(iterable $jornadas, string $decision, ?string $comentario, Usuario $usuario): array
+    {
+        $procesadas = 0;
+        $errores = [];
+        foreach ($jornadas as $jornada) {
+            try {
+                $this->autorizarJornada($jornada, $decision, null, $comentario, $usuario);
+                $procesadas++;
+            } catch (ErrorNegocio $e) {
+                $errores[] = ['jornada_id' => $jornada->id, 'mensaje' => $e->getMessage()];
+            }
+        }
+
+        return ['procesadas' => $procesadas, 'errores' => $errores];
     }
 
     /** El que la pidió la retira mientras siga pendiente. */

@@ -523,7 +523,8 @@ class ServicioCalculoAsistencia
             $incidencia->update($cambios);
         }
 
-        $existentes->except(array_keys($nuevas))
+        // toBase(): en una colección de Eloquent, except() filtra por id del modelo, no por la llave (el tipo).
+        $existentes->toBase()->except(array_keys($nuevas))
             ->where('estatus', Incidencia::ABIERTA)
             ->each(fn (Incidencia $i) => $i->update([
                 'estatus' => Incidencia::DESCARTADA,

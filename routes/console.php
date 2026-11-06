@@ -21,3 +21,10 @@ Schedule::command('asistencia:calcular')
     ->timezone(config('checkpoint.zona_horaria'))
     ->withoutOverlapping()
     ->onOneServer();
+
+// Vacaciones: el periodo de cada aniversario cumplido (empresas con el módulo activo).
+Schedule::command('vacaciones:aniversarios')
+    ->dailyAt('00:30')
+    ->timezone(config('checkpoint.zona_horaria'))
+    ->withoutOverlapping()
+    ->onOneServer();

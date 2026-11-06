@@ -8,6 +8,7 @@ use App\Models\Empresa;
 use App\Models\PermisoLaboral;
 use App\Models\TipoPermiso;
 use App\Servicios\ServicioPermisosLaborales;
+use App\Servicios\ServicioVacaciones;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,10 @@ class PermisoLaboralController extends Controller
 {
     use AplicaAmbito;
 
-    public function __construct(private readonly ServicioPermisosLaborales $permisos) {}
+    public function __construct(
+        private readonly ServicioPermisosLaborales $permisos,
+        private readonly ServicioVacaciones $vacaciones,
+    ) {}
 
     public function tipos(Empresa $empresa): JsonResponse
     {
@@ -87,6 +91,7 @@ class PermisoLaboralController extends Controller
 
         $empleado = $empresa->empleados()->findOrFail($datos['empleado_id']);
         $this->asegurarEnAmbito($request, $empresa, $empleado);
+        $this->vacaciones->asegurarFueraDelModulo($empresa, (int) $datos['tipo_permiso_id']);
 
         $permiso = $this->permisos->registrar($empleado, $datos, $request->user(), autorizado: true);
 
@@ -100,6 +105,7 @@ class PermisoLaboralController extends Controller
             'decision' => ['required', Rule::in(['autorizar', 'rechazar'])],
             'comentario' => ['nullable', 'required_if:decision,rechazar', 'string', 'max:255'],
         ], attributes: ['decision' => 'decisión']);
+        $this->vacaciones->asegurarFueraDelModulo($empresa, $permiso->tipo_permiso_id);
 
         $this->permisos->decidir($permiso, $datos['decision'] === 'autorizar', $datos['comentario'] ?? null, $request->user());
 
@@ -111,7 +117,10 @@ class PermisoLaboralController extends Controller
         $this->asegurarEnAmbito($request, $empresa, $permiso->empleado);
         $datos = $request->validate(['comentario' => ['required', 'string', 'max:255']]);
 
-        $this->permisos->cancelar($permiso, $datos['comentario'], $request->user());
+        // Vacaciones del módulo: al cancelar también regresan los días al saldo.
+        $this->vacaciones->activa($empresa) && $this->vacaciones->esVacaciones($permiso)
+            ? $this->vacaciones->cancelar($permiso, $datos['comentario'], $request->user())
+            : $this->permisos->cancelar($permiso, $datos['comentario'], $request->user());
 
         return $this->respuesta($permiso);
     }

@@ -7,14 +7,19 @@ use App\Http\Controllers\Api\V1\Empresa\PermisoLaboralController;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PermisoLaboralResource;
 use App\Models\Empleado;
+use App\Models\PermisoLaboral;
 use App\Servicios\ServicioPermisosLaborales;
+use App\Servicios\ServicioVacaciones;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Permisos del propio empleado: consultar y solicitar (quedan pendientes de autorización). */
+/** Permisos del propio empleado: consultar, solicitar (quedan pendientes de autorización) y retirar lo pendiente. */
 class PermisoController extends Controller
 {
-    public function __construct(private readonly ServicioPermisosLaborales $permisos) {}
+    public function __construct(
+        private readonly ServicioPermisosLaborales $permisos,
+        private readonly ServicioVacaciones $vacaciones,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -24,7 +29,10 @@ class PermisoController extends Controller
             'data' => PermisoLaboralResource::collection(
                 $empleado->permisosLaborales()->with('empresa', 'tipo', 'autorizador')->latest('fecha_inicio')->limit(50)->get(),
             ),
-            'tipos' => $this->permisos->tipos($empleado->empresa)->where('activo', true)->map->only(['id', 'nombre', 'es_con_goce'])->values(),
+            // Con el módulo de vacaciones activo, las vacaciones se piden en su propia pantalla.
+            'tipos' => $this->permisos->tipos($empleado->empresa)->where('activo', true)
+                ->reject(fn ($t) => $t->clave === 'VAC' && $this->vacaciones->activa($empleado->empresa))
+                ->map->only(['id', 'nombre', 'es_con_goce'])->values(),
         ]);
     }
 
@@ -33,9 +41,20 @@ class PermisoController extends Controller
         $empleado = $this->empleado($request);
         $datos = $request->validate(PermisoLaboralController::reglas($empleado->empresa), attributes: PermisoLaboralController::atributos());
 
+        $this->vacaciones->asegurarFueraDelModulo($empleado->empresa, (int) $datos['tipo_permiso_id']);
         $permiso = $this->permisos->registrar($empleado, $datos, $request->user(), autorizado: false);
 
         return PermisoLaboralResource::make($permiso->load('empresa', 'tipo'))->response()->setStatusCode(201);
+    }
+
+    public function retirar(Request $request, PermisoLaboral $permiso): JsonResponse
+    {
+        $empleado = $this->empleado($request);
+        abort_unless($permiso->empleado_id === $empleado->id, 404);
+
+        $this->permisos->retirar($permiso);
+
+        return PermisoLaboralResource::make($permiso->load('empresa', 'tipo'))->response();
     }
 
     private function empleado(Request $request): Empleado

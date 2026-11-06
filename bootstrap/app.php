@@ -2,6 +2,7 @@
 
 use App\Exceptions\ErrorNegocio;
 use App\Http\Middleware\AccesoEmpresa;
+use App\Http\Middleware\AutenticarAgenteMicrosip;
 use App\Http\Middleware\AutenticarKiosco;
 use App\Http\Middleware\ContrasenaVigente;
 use App\Http\Middleware\CuentaVigente;
@@ -38,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'acceso.empresa' => AccesoEmpresa::class,
             'tipo' => TipoUsuarioRequerido::class,
             'kiosco' => AutenticarKiosco::class,
+            'agente.microsip' => AutenticarAgenteMicrosip::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

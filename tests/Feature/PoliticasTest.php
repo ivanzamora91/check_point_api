@@ -147,6 +147,52 @@ it('al terminar una excepción el nivel vuelve a heredar sin alterar el pasado',
         ->and(efectiva('2026-03-20')['metodos'])->toBe(['boton', 'gps']);
 });
 
+it('cancela el cambio programado y la versión anterior sigue rigiendo', function () {
+    $id = politicaEmpresaId();
+    $base = efectiva()['reglas'];
+
+    $this->putJson("{$this->base}/politicas/{$id}", [...$base, 'permite_facial' => true, 'fecha_inicio_vigencia' => '2026-04-01'])->assertOk();
+
+    $this->deleteJson("{$this->base}/politicas/{$id}/programada")
+        ->assertOk()
+        ->assertJsonPath('data.programada', null)
+        ->assertJsonPath('data.vigente.fecha_fin_vigencia', null)
+        ->assertJsonCount(1, 'data.historial');
+
+    expect(efectiva('2026-04-15')['metodos'])->toBe(['boton', 'gps']);
+
+    $this->deleteJson("{$this->base}/politicas/{$id}/programada")
+        ->assertStatus(422)->assertJsonPath('codigo', 'SIN_CAMBIO_PROGRAMADO');
+
+    // Una excepción que sólo existía como cambio programado desaparece.
+    $excepcion = $this->postJson("{$this->base}/politicas", [
+        'nivel' => 'empleado', 'referencia_id' => $this->empleado, 'permite_gps' => false, 'fecha_inicio_vigencia' => '2026-04-01',
+    ])->assertCreated()->json('data.id');
+
+    $this->deleteJson("{$this->base}/politicas/{$excepcion}/programada")->assertOk()->assertJsonPath('data', null);
+    $this->assertDatabaseMissing('politicas_asistencia', ['id' => $excepcion]);
+});
+
+it('una excepción terminada deja de listarse y se puede volver a crear', function () {
+    $id = $this->postJson("{$this->base}/politicas", [
+        'nivel' => 'empleado', 'referencia_id' => $this->empleado, 'permite_gps' => false,
+    ])->json('data.id');
+
+    $this->travelTo('2026-03-20 12:00:00');
+    $this->deleteJson("{$this->base}/politicas/{$id}")->assertNoContent();
+
+    expect(collect($this->getJson("{$this->base}/politicas")->json('data'))->pluck('nivel')->all())->toBe(['empresa']);
+
+    $this->postJson("{$this->base}/politicas", [
+        'nivel' => 'empleado', 'referencia_id' => $this->empleado, 'permite_gps' => false, 'fecha_inicio_vigencia' => '2026-03-25',
+    ])->assertCreated()->assertJsonPath('data.programada.version', 2);
+
+    // El periodo terminado no se reabre: entre el fin y el nuevo inicio vuelve a heredar.
+    expect(efectiva('2026-03-15')['metodos'])->toBe(['boton'])
+        ->and(efectiva('2026-03-22')['metodos'])->toBe(['boton', 'gps'])
+        ->and(efectiva('2026-03-26')['metodos'])->toBe(['boton']);
+});
+
 it('recursos humanos consulta políticas pero no las modifica', function () {
     $rh = Usuario::factory()->for($this->cuenta)->create();
     asignarRol($rh, 'recursos_humanos', $this->empresa);

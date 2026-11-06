@@ -162,12 +162,45 @@ it('vincula un kiosco con un código de un solo uso e identifica al empleado ent
         ->assertJsonPath('data.tipo', 'entrada')
         ->assertJsonPath('data.ubicacion.nombre', 'Planta');
 
+    // Si sigue frente a la cámara, no se le registra otra checada enseguida (sería su salida).
+    $checar(rostro(LUIS, [0, 0.2, -0.2]))
+        ->assertStatus(422)
+        ->assertJsonPath('codigo', 'CHECADA_RECIENTE')
+        ->assertJsonPath('tipo', 'entrada');
+    expect(EventoAsistencia::where('empleado_id', $this->luis->id)->count())->toBe(1);
+
+    // Pasado el intervalo, ya puede checar su salida.
+    $this->travel(config('facial.minutos_entre_checadas_kiosco') + 1)->minutes();
+    $checar(rostro(LUIS, [0, 0.2, -0.2]))->assertCreated()->assertJsonPath('data.tipo', 'salida');
+
     // Desactivado, su credencial deja de servir.
     $id = $alta->json('data.id');
     Sanctum::actingAs($this->admin);
     $this->putJson("{$this->base}/kioscos/{$id}", ['activo' => false])->assertOk()->assertJsonPath('data.vinculado', false);
     $this->app['auth']->forgetGuards();
     $this->getJson('/api/v1/kiosco/estado', $kiosco)->assertStatus(401)->assertJsonPath('codigo', 'KIOSCO_NO_AUTORIZADO');
+});
+
+it('el kiosco detecta si hay un rostro frente a la cámara sin guardar nada', function () {
+    $codigo = $this->postJson("{$this->base}/kioscos", ['nombre' => 'Entrada'])->json('codigo');
+    $token = $this->postJson('/api/v1/kiosco/vinculacion', ['codigo' => $codigo])->json('token');
+    $this->app['auth']->forgetGuards();
+    $kiosco = ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
+    $detectar = fn ($foto, array $encabezados) => $this->post('/api/v1/kiosco/deteccion', ['foto' => $foto], $encabezados);
+    $verificacionesAntes = VerificacionFacial::count();
+
+    $detectar(rostro(ANA)[0], $kiosco)->assertOk()->assertJsonPath('data.rostro', true);
+    $detectar(UploadedFile::fake()->image('x.jpg', 10, 500), $kiosco)
+        ->assertOk()
+        ->assertJsonPath('data.rostro', false)
+        ->assertJsonPath('data.codigo', 'ROSTRO_NO_DETECTADO');
+
+    // Sólo detecta: no identifica ni registra nada.
+    expect(VerificacionFacial::count())->toBe($verificacionesAntes)
+        ->and(EventoAsistencia::count())->toBe(0);
+
+    $this->app['auth']->forgetGuards();
+    $detectar(rostro(ANA)[0], ['Accept' => 'application/json'])->assertUnauthorized();
 });
 
 it('un kiosco deja de funcionar si la cuenta se suspende', function () {

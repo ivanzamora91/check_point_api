@@ -33,6 +33,7 @@ class SolicitudTiempoExtraResource extends JsonResource
             'minuto_solicitado' => $this->minuto_solicitado,
             'minuto_aprobado' => $this->minuto_aprobado,
             'motivo' => $this->motivo,
+            'es_directa' => $this->esDirecta(),
             'estatus' => $this->estatus,
             'solicitado_por' => $this->solicitante?->nombre,
             'revisado_por' => $this->revisor?->nombre,

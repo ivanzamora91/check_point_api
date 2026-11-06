@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class Usuario extends Authenticatable
 {
@@ -60,6 +61,9 @@ class Usuario extends Authenticatable
     /** @var array<int, list<int>|null> */
     private array $departamentosResueltos = [];
 
+    /** Sesión de soporte vigente (administrador del sistema), resuelta una vez por petición. */
+    private SesionSoporte|false|null $sesionSoporte = null;
+
     protected function casts(): array
     {
         return [
@@ -77,9 +81,10 @@ class Usuario extends Authenticatable
         return ['ultimo_acceso', 'intento_fallido', 'bloqueado_hasta', 'token_recordar'];
     }
 
+    /** Su correo o, si es un empleado que entra con código de acceso, el de su expediente. */
     public function routeNotificationForMail(): ?string
     {
-        return $this->correo;
+        return $this->correo ?: $this->empleado?->correo;
     }
 
     public function cuenta(): BelongsTo
@@ -142,6 +147,37 @@ class Usuario extends Authenticatable
         return $this->departamentosResueltos[$empresaId] = $departamentos->unique()->values()->all();
     }
 
+    /** Ventana de soporte abierta por este administrador del sistema (null si no hay o ya venció). */
+    public function sesionSoporteVigente(): ?SesionSoporte
+    {
+        if (! $this->esAdministradorSistema()) {
+            return null;
+        }
+
+        if ($this->sesionSoporte === null) {
+            $this->sesionSoporte = SesionSoporte::vigentes()->delAcceso($this)->latest('fecha_inicio')->first() ?? false;
+        }
+
+        return $this->sesionSoporte ?: null;
+    }
+
+    /** Token de la petición actual (null en pruebas con Sanctum::actingAs o fuera de una petición). */
+    public function idTokenActual(): ?int
+    {
+        $token = $this->currentAccessToken();
+        $id = $token instanceof PersonalAccessToken ? $token->getKey() : null;
+
+        // Sanctum::actingAs usa un token simulado sin id (getKey() devuelve false).
+        return is_int($id) ? $id : null;
+    }
+
+    /** Olvida lo resuelto en esta petición (al abrir o cerrar una sesión de soporte). */
+    public function olvidarAccesos(): void
+    {
+        $this->sesionSoporte = null;
+        $this->idsEmpresasAccesibles = null;
+    }
+
     public function esAdministradorSistema(): bool
     {
         return $this->tipo === TipoUsuario::Sistema;
@@ -158,12 +194,15 @@ class Usuario extends Authenticatable
     }
 
     /**
-     * Empresas que el usuario puede consultar u operar.
+     * Empresas que el usuario puede consultar u operar. El administrador del sistema no entra a los datos de
+     * los clientes: sólo, en sólo lectura, a las empresas de la cuenta de su sesión de soporte vigente.
      */
     public function empresasAccesibles(): Builder
     {
         return match ($this->tipo) {
-            TipoUsuario::Sistema => Empresa::query(),
+            TipoUsuario::Sistema => ($sesion = $this->sesionSoporteVigente())
+                ? Empresa::query()->where('cuenta_id', $sesion->cuenta_id)
+                : Empresa::query()->whereRaw('1 = 0'),
             TipoUsuario::Cuenta => Empresa::query()->where('cuenta_id', $this->cuenta_id),
             default => Empresa::query()
                 ->where('cuenta_id', $this->cuenta_id)
@@ -175,10 +214,6 @@ class Usuario extends Authenticatable
 
     public function puedeAccederEmpresa(Empresa|int $empresa): bool
     {
-        if ($this->esAdministradorSistema()) {
-            return true;
-        }
-
         $this->idsEmpresasAccesibles ??= $this->empresasAccesibles()->pluck('id')->all();
 
         $id = $empresa instanceof Empresa ? $empresa->getKey() : $empresa;
@@ -196,8 +231,9 @@ class Usuario extends Authenticatable
             return false;
         }
 
+        // Permisos de plataforma sí; dentro de una empresa cliente, sólo consultar y sólo en modo soporte.
         if ($this->esAdministradorSistema()) {
-            return true;
+            return $empresa === null || ($this->puedeAccederEmpresa($empresa) && str_ends_with($clave, '.ver'));
         }
 
         if ($empresa !== null && ! $this->puedeAccederEmpresa($empresa)) {

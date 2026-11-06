@@ -32,6 +32,11 @@ final class MotorFacialOnnx implements ProveedorFacial
         return new AnalisisRostro($plantilla, $rostro, (hrtime(true) - $inicio) / 1e6);
     }
 
+    public function detectar(string $imagen): RostroDetectado
+    {
+        return $this->rostroPrincipal($this->detector()->detectar(ImagenRgb::desdeBytes($imagen)));
+    }
+
     public function similitud(array $plantillaA, array $plantillaB): float
     {
         $producto = 0.0;

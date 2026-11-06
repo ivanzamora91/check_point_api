@@ -33,10 +33,12 @@ it('da acceso total al administrador de cuenta sólo dentro de su cuenta', funct
         ->and($admin->tienePermiso('empleados.crear', $this->ajena))->toBeFalse();
 });
 
-it('da acceso a todo al administrador del sistema', function () {
+it('el administrador del sistema no tiene permisos dentro de las empresas clientes', function () {
     $sistema = Usuario::factory()->sistema()->create();
 
-    expect($sistema->tienePermiso('empleados.crear', $this->ajena))->toBeTrue();
+    expect($sistema->tienePermiso('empleados.crear', $this->ajena))->toBeFalse()
+        ->and($sistema->puedeAccederEmpresa($this->ajena))->toBeFalse()
+        ->and($sistema->empresasAccesibles()->count())->toBe(0);
 });
 
 it('lista sólo las empresas del ámbito del usuario', function () {

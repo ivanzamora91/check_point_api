@@ -40,6 +40,8 @@ class SolicitudChecada extends FormRequest
             "{$prefijo}precision_metro" => ['nullable', 'numeric', 'min:0'],
             "{$prefijo}identificador_dispositivo" => ['nullable', 'string', 'max:100'],
             ...($prefijo ? [] : [
+                // Desde dónde checó el propio empleado (la app o el portal web); informativo.
+                'origen' => ['nullable', Rule::in([EventoAsistencia::ORIGEN_MOVIL, EventoAsistencia::ORIGEN_WEB])],
                 'fotos' => ['required_if:metodo,facial,facial_gps', 'array', 'max:'.config('facial.capturas_maximas')],
                 'fotos.*' => ['image', 'mimes:jpeg,png', 'max:4096'],
             ]),

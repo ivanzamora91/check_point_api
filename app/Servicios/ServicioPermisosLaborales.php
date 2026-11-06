@@ -116,6 +116,18 @@ class ServicioPermisosLaborales
         return $permiso;
     }
 
+    /** El propio empleado retira su solicitud mientras nadie la revisa (lo autorizado sólo lo cancela RH). */
+    public function retirar(PermisoLaboral $permiso): PermisoLaboral
+    {
+        if ($permiso->estatus !== PermisoLaboral::PENDIENTE) {
+            throw new ErrorNegocio('PERMISO_NO_PENDIENTE', 'Sólo se retiran solicitudes que nadie ha revisado.', 422);
+        }
+
+        $permiso->update(['estatus' => PermisoLaboral::CANCELADO, 'comentario' => 'Retirado por el empleado.']);
+
+        return $permiso;
+    }
+
     private function recalcular(PermisoLaboral $permiso): void
     {
         $this->calculo->recalcularEmpleado($permiso->empleado, $permiso->fecha_inicio->toDateString(), $permiso->fecha_fin->toDateString());

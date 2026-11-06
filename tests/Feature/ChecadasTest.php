@@ -127,6 +127,13 @@ it('valida geocerca, precisión y método según la política', function () {
         ->assertJsonPath('data.es_dentro_geocerca', true);
 });
 
+it('distingue las checadas del portal web y no acepta otros orígenes', function () {
+    checar(['origen' => 'kiosco'])->assertUnprocessable()->assertJsonValidationErrors('origen', 'errores');
+
+    checar(['origen' => 'web'])->assertCreated()->assertJsonPath('data.origen', 'web');
+    checar()->assertCreated()->assertJsonPath('data.origen', 'movil');
+});
+
 it('rechaza un método que la política no permite', function () {
     politicaEmpleado(['permite_gps' => false]);
 

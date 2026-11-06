@@ -1,4 +1,4 @@
-# Check Point — API
+# Kron — API
 
 API REST (Laravel 12) del sistema de control de asistencia multiempresa. Plan completo: [docs/PLAN_DESARROLLO.md](docs/PLAN_DESARROLLO.md).
 

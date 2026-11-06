@@ -54,8 +54,17 @@ final class CatalogoPermisos
             'tiempo_extra.solicitar' => 'Solicitar tiempo extra (propio o de su ámbito)',
             'tiempo_extra.autorizar' => 'Autorizar o rechazar tiempo extra',
         ],
+        'vacaciones' => [
+            'vacaciones.ver' => 'Consultar solicitudes y saldos de vacaciones de su ámbito',
+            'vacaciones.autorizar' => 'Aprobar vacaciones como Recursos Humanos (o en lugar del jefe directo)',
+            'vacaciones.administrar' => 'Configurar vacaciones, cargar y ajustar saldos y registrar vacaciones',
+        ],
         'reportes' => [
             'reportes.ver' => 'Consultar y exportar reportes',
+        ],
+        'integracion' => [
+            'integracion.administrar' => 'Vincular y desactivar el agente de Microsip',
+            'microsip.exportar' => 'Exportar incidencias a Microsip Nómina',
         ],
     ];
 
@@ -75,7 +84,8 @@ final class CatalogoPermisos
                 'credenciales.generar', 'politicas.ver', 'turnos.ver', 'turnos.asignar', 'facial.enrolar',
                 'asistencia.ver', 'asistencia.corregir', 'asistencia.calcular',
                 'incidencias.ver', 'incidencias.gestionar', 'permisos_laborales.autorizar',
-                'tiempo_extra.ver', 'tiempo_extra.solicitar', 'reportes.ver',
+                'tiempo_extra.ver', 'tiempo_extra.solicitar', 'reportes.ver', 'microsip.exportar',
+                'vacaciones.ver', 'vacaciones.autorizar', 'vacaciones.administrar',
             ],
         ],
         'supervisor' => [
@@ -85,6 +95,7 @@ final class CatalogoPermisos
                 'empresas.ver', 'organizacion.ver', 'empleados.ver', 'turnos.ver',
                 'asistencia.ver', 'incidencias.ver', 'incidencias.gestionar',
                 'permisos_laborales.autorizar', 'tiempo_extra.ver', 'tiempo_extra.solicitar', 'reportes.ver',
+                'vacaciones.ver',
             ],
         ],
         'autorizador_tiempo_extra' => [
@@ -102,6 +113,16 @@ final class CatalogoPermisos
             ],
         ],
     ];
+
+    /**
+     * Permisos de sólo consulta (terminan en ".ver"): los que tiene el modo soporte.
+     *
+     * @return list<string>
+     */
+    public static function deConsulta(): array
+    {
+        return array_values(array_filter(self::claves(), fn (string $clave) => str_ends_with($clave, '.ver')));
+    }
 
     /**
      * @return list<string>

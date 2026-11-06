@@ -57,7 +57,19 @@ class Empresa extends ModeloBase
             'permiso' => 'permisosLaborales',
             'calculo' => 'ejecucionesCalculo',
             'solicitud' => 'solicitudesTiempoExtra',
+            'agente' => 'agentesMicrosip',
+            'orden' => 'ordenesMicrosip',
         ][$childType] ?? parent::childRouteBindingRelationshipName($childType);
+    }
+
+    public function agentesMicrosip(): HasMany
+    {
+        return $this->hasMany(AgenteMicrosip::class);
+    }
+
+    public function ordenesMicrosip(): HasMany
+    {
+        return $this->hasMany(OrdenMicrosip::class);
     }
 
     public function jornadas(): HasMany

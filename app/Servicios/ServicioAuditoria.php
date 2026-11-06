@@ -2,6 +2,7 @@
 
 namespace App\Servicios;
 
+use App\Http\Middleware\AccesoEmpresa;
 use App\Models\Auditoria;
 use App\Models\Empresa;
 use App\Models\Usuario;
@@ -14,6 +15,7 @@ class ServicioAuditoria
 
     /**
      * Registra una acción en la bitácora. Si no se indica usuario se toma el autenticado.
+     * En modo soporte no se escribe nada: esas consultas se auditan en accesos_soporte (plataforma).
      */
     public function registrar(
         string $accion,
@@ -22,7 +24,11 @@ class ServicioAuditoria
         ?array $valorNuevo = null,
         ?string $motivo = null,
         ?Usuario $usuario = null,
-    ): Auditoria {
+    ): ?Auditoria {
+        if ($this->request->attributes->get(AccesoEmpresa::MODO_SOPORTE)) {
+            return null;
+        }
+
         $usuario ??= $this->request->user();
 
         return Auditoria::create([

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Empresa;
 use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\Kiosco;
+use App\Support\CodigoVinculacion;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,21 +65,16 @@ class KioscoController extends Controller
         ];
     }
 
-    /** "K7Q2-M9XD": 8 caracteres sin 0/O ni 1/I para dictarlo sin confusiones. */
     private function nuevoCodigo(Kiosco $kiosco): string
     {
-        $alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        $codigo = '';
-        for ($i = 0; $i < 8; $i++) {
-            $codigo .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
-        }
+        ['codigo' => $codigo, 'hash' => $hash] = CodigoVinculacion::generar();
 
         $kiosco->update([
-            'codigo_vinculacion_hash' => hash('sha256', $codigo),
+            'codigo_vinculacion_hash' => $hash,
             'fecha_expiracion_codigo' => CarbonImmutable::now('UTC')->addHours(self::HORAS_CODIGO),
         ]);
 
-        return substr($codigo, 0, 4).'-'.substr($codigo, 4);
+        return $codigo;
     }
 
     private function datos(Kiosco $kiosco): array

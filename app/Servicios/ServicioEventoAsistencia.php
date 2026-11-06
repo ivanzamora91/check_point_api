@@ -53,7 +53,7 @@ class ServicioEventoAsistencia
         }
 
         $politica = $this->resolvedor->resolver($empleado);
-        $verificacion = $this->facial->verificar($empleado, $imagenes, (bool) $politica->reglas['requiere_prueba_vida'], 'movil');
+        $verificacion = $this->facial->verificar($empleado, $imagenes, (bool) $politica->reglas['requiere_prueba_vida'], $datos['origen'] ?? EventoAsistencia::ORIGEN_MOVIL);
         $this->exigirCoincidencia($verificacion);
 
         return $this->registrar($empleado, [...$datos, 'verificacion_facial_id' => $verificacion->id]);
@@ -86,6 +86,7 @@ class ServicioEventoAsistencia
             $verificacion->update(['resultado' => VerificacionFacial::PRUEBA_VIDA_FALLIDA]);
         }
         $this->exigirCoincidencia($verificacion);
+        $this->evitarChecadaRepetida($empleado);
 
         // El kiosco no sabe quién está frente a la cámara: "comida" es salir o regresar, según le toque.
         if ($tipo === 'comida') {
@@ -101,6 +102,39 @@ class ServicioEventoAsistencia
             'kiosco' => $kiosco,
             'verificacion_facial_id' => $verificacion->id,
         ]);
+    }
+
+    /**
+     * El kiosco inicia la checada solo al ver un rostro: si la persona se queda frente a la cámara, no debe
+     * registrarse otra checada (p. ej. una salida justo después de su entrada).
+     */
+    private function evitarChecadaRepetida(Empleado $empleado): void
+    {
+        $minutos = (int) config('facial.minutos_entre_checadas_kiosco');
+        $reciente = EventoAsistencia::validos()
+            ->where('empleado_id', $empleado->id)
+            ->where('fecha_hora_evento', '>=', CarbonImmutable::now('UTC')->subMinutes($minutos))
+            ->latest('fecha_hora_evento')
+            ->first();
+
+        if ($reciente === null) {
+            return;
+        }
+
+        $tipo = [
+            EventoAsistencia::ENTRADA => 'entrada',
+            EventoAsistencia::SALIDA => 'salida',
+            EventoAsistencia::SALIDA_COMIDA => 'salida a comer',
+            EventoAsistencia::REGRESO_COMIDA => 'regreso de comer',
+        ][$reciente->tipo] ?? $reciente->tipo;
+        $hora = $reciente->fecha_hora_evento->setTimezone($empleado->empresa->zona_horaria)->format('H:i');
+
+        throw new ErrorNegocio(
+            'CHECADA_RECIENTE',
+            "{$empleado->nombreCompleto()}: su {$tipo} ya quedó registrada a las {$hora}.",
+            422,
+            ['empleado' => $empleado->nombreCompleto(), 'tipo' => $reciente->tipo, 'hora' => $hora],
+        );
     }
 
     private function exigirCoincidencia(VerificacionFacial $verificacion): void
@@ -204,7 +238,7 @@ class ServicioEventoAsistencia
             'empleado_id' => $empleado->id,
             'tipo' => $tipo,
             'metodo' => $datos['metodo'],
-            'origen' => $kiosco ? EventoAsistencia::ORIGEN_KIOSCO : EventoAsistencia::ORIGEN_MOVIL,
+            'origen' => $kiosco ? EventoAsistencia::ORIGEN_KIOSCO : ($datos['origen'] ?? EventoAsistencia::ORIGEN_MOVIL),
             'fecha_hora_evento' => $momento,
             'fecha_hora_dispositivo' => $dispositivo,
             'fecha_hora_recepcion' => $ahora,

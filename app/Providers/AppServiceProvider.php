@@ -58,6 +58,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Un kiosco en hora pico: una checada cada pocos segundos, cada una con varias fotos.
         RateLimiter::for('kiosco', fn (Request $request) => Limit::perMinute(60)->by('kiosco:'.$request->attributes->get('kiosco')?->id));
+
+        // El kiosco pregunta "¿hay alguien?" sólo cuando nota movimiento frente a la cámara.
+        RateLimiter::for('kiosco-deteccion', fn (Request $request) => Limit::perMinute(90)->by('kiosco-deteccion:'.$request->attributes->get('kiosco')?->id));
+
+        // El agente de Microsip: un latido cada 15 minutos y una orden cada vez que RH exporta.
+        RateLimiter::for('agente-microsip', fn (Request $request) => Limit::perMinute(30)->by('agente-microsip:'.$request->attributes->get('agente')?->id));
     }
 
     private function registrarMacrosMigracion(): void

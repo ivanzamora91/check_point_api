@@ -57,14 +57,14 @@ function reporte(string $clave, array $filtros = []): array
     return test()->getJson(test()->base."/reportes/{$clave}?{$consulta}")->assertOk()->json();
 }
 
-it('ofrece los 9 reportes; auditoría sólo con su permiso', function () {
-    $this->getJson("{$this->base}/reportes")->assertOk()->assertJsonCount(9, 'data');
+it('ofrece los 11 reportes; auditoría sólo con su permiso', function () {
+    $this->getJson("{$this->base}/reportes")->assertOk()->assertJsonCount(11, 'data');
 
     $supervisor = Usuario::factory()->for($this->cuenta)->create();
     asignarRol($supervisor, 'supervisor', $this->empresa);
     Sanctum::actingAs($supervisor);
 
-    $this->getJson("{$this->base}/reportes")->assertJsonCount(8, 'data');
+    $this->getJson("{$this->base}/reportes")->assertJsonCount(10, 'data'); // con vacaciones.ver, sin auditoría
     $this->getJson("{$this->base}/reportes/auditoria")->assertForbidden();
 });
 

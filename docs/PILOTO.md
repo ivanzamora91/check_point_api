@@ -1,6 +1,6 @@
 # Guía del piloto
 
-Objetivo: operar Check Point con un cliente real durante **2 a 4 semanas**, en paralelo con su método actual, para validar exactitud, usabilidad y operación antes de vender.
+Objetivo: operar Kron con un cliente real durante **2 a 4 semanas**, en paralelo con su método actual, para validar exactitud, usabilidad y operación antes de vender.
 
 ## Perfil del cliente ideal
 - Una o dos empresas, 30 a 150 empleados, al menos un departamento con turno nocturno o rotativo.

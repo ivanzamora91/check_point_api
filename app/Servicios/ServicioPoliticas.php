@@ -55,7 +55,7 @@ class ServicioPoliticas
             'empresa_id' => $empresa->id, 'nivel' => $nivel, 'referencia_id' => $referenciaId,
         ])->first();
 
-        if ($existente?->versiones()->exists()) {
+        if ($existente && $this->sigueVigente($existente)) {
             throw new ErrorNegocio('POLITICA_EXISTENTE', 'Ya existe una política para ese '.$nivel.'. Edítela para crear una versión nueva.', 422);
         }
 
@@ -126,7 +126,9 @@ class ServicioPoliticas
                 $ultima->update($valores);
                 $version = $ultima;
             } else {
-                $ultima?->update(['fecha_fin_vigencia' => CarbonImmutable::parse($inicio)->subDay()->toDateString()]);
+                if ($ultima && ($ultima->fecha_fin_vigencia === null || $ultima->fecha_fin_vigencia->toDateString() >= $inicio)) {
+                    $ultima->update(['fecha_fin_vigencia' => CarbonImmutable::parse($inicio)->subDay()->toDateString()]);
+                }
 
                 $version = $politica->versiones()->create([
                     ...$valores,
@@ -167,6 +169,47 @@ class ServicioPoliticas
                 $politica->delete();
             }
         });
+    }
+
+    /**
+     * Descarta el cambio programado más reciente (el que aún no empieza): la versión anterior
+     * vuelve a regir sin fecha de fin. Si la política no tenía otra versión, se elimina.
+     */
+    public function cancelarProgramada(PoliticaAsistencia $politica): void
+    {
+        $hoy = CarbonImmutable::now($politica->empresa->zona_horaria)->toDateString();
+        $programada = $politica->versiones()->whereDate('fecha_inicio_vigencia', '>', $hoy)
+            ->latest('fecha_inicio_vigencia')->latest('version')->first();
+
+        if (! $programada) {
+            throw new ErrorNegocio('SIN_CAMBIO_PROGRAMADO', 'Esta política no tiene un cambio programado.', 422);
+        }
+
+        DB::transaction(function () use ($politica, $programada) {
+            $anterior = $politica->versiones()->whereKeyNot($programada->id)
+                ->latest('fecha_inicio_vigencia')->latest('version')->first();
+
+            $programada->delete();
+
+            // Sólo se reabre si terminaba justo antes del cambio (no si la excepción se había terminado).
+            if ($anterior?->fecha_fin_vigencia?->toDateString() === $programada->fecha_inicio_vigencia->subDay()->toDateString()) {
+                $anterior->update(['fecha_fin_vigencia' => null]);
+            }
+
+            if (! $politica->versiones()->exists()) {
+                $politica->delete();
+            }
+        });
+    }
+
+    /** Tiene una versión que rige hoy o en el futuro (una excepción terminada sólo conserva su historial). */
+    public function sigueVigente(PoliticaAsistencia $politica): bool
+    {
+        $hoy = CarbonImmutable::now($politica->empresa->zona_horaria)->toDateString();
+
+        return $politica->versiones()
+            ->where(fn ($q) => $q->whereNull('fecha_fin_vigencia')->orWhereDate('fecha_fin_vigencia', '>=', $hoy))
+            ->exists();
     }
 
     private function validarReferencia(Empresa $empresa, string $nivel, int $referenciaId): void

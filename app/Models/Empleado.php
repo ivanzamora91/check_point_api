@@ -22,6 +22,7 @@ class Empleado extends ModeloBase
 
     protected $fillable = [
         'empresa_id',
+        'clave_externa', // EMPLEADO_ID de Microsip (importación)
         'numero_empleado',
         'nombre',
         'apellido_paterno',
@@ -93,6 +94,11 @@ class Empleado extends ModeloBase
         return $this->hasMany(Jornada::class);
     }
 
+    public function periodosVacaciones(): HasMany
+    {
+        return $this->hasMany(PeriodoVacaciones::class)->orderBy('aniversario');
+    }
+
     public function permisosLaborales(): HasMany
     {
         return $this->hasMany(PermisoLaboral::class);
@@ -131,5 +137,31 @@ class Empleado extends ModeloBase
     public function nombreCompleto(): string
     {
         return trim("{$this->nombre} {$this->apellido_paterno} {$this->apellido_materno}");
+    }
+
+    /**
+     * Jefe directo: el de su asignación vigente (excepción por empleado) o, si no tiene, el de su departamento.
+     * El jefe de un departamento no es su propio jefe: para él sólo cuenta el de su asignación.
+     */
+    public function jefeDirecto(): ?Empleado
+    {
+        $asignacion = $this->asignacionVigente;
+        if ($asignacion?->jefe_empleado_id) {
+            return $asignacion->jefe;
+        }
+
+        $jefe = $asignacion?->departamento?->jefe;
+
+        return $jefe && $jefe->id !== $this->id ? $jefe : null;
+    }
+
+    /** De dónde sale su jefe directo: asignacion | departamento | null. */
+    public function origenJefe(): ?string
+    {
+        if ($this->asignacionVigente?->jefe_empleado_id) {
+            return 'asignacion';
+        }
+
+        return $this->jefeDirecto() ? 'departamento' : null;
     }
 }

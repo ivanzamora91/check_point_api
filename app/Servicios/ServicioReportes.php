@@ -14,7 +14,9 @@ use App\Reportes\JornadasIncompletas;
 use App\Reportes\RegistrosChecada;
 use App\Reportes\Reporte;
 use App\Reportes\Retardos;
+use App\Reportes\SaldosVacaciones;
 use App\Reportes\TiempoExtra;
+use App\Reportes\VacacionesPeriodo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -30,7 +32,7 @@ class ServicioReportes
 
     private const REPORTES = [
         AsistenciaDiaria::class, ConcentradoAsistencia::class, Retardos::class, FaltasAusencias::class, JornadasIncompletas::class,
-        TiempoExtra::class, Incidencias::class, RegistrosChecada::class, Auditoria::class,
+        TiempoExtra::class, Incidencias::class, RegistrosChecada::class, Auditoria::class, SaldosVacaciones::class, VacacionesPeriodo::class,
     ];
 
     /** @return array<string, Reporte> */

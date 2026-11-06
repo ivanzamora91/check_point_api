@@ -1,4 +1,4 @@
-# Despliegue de Check Point
+# Despliegue de Kron
 
 Tres piezas: **API** (Laravel, este repositorio), **web** (Next.js, `../check_point_web`) y **app móvil** (Expo, `../check_point_movil`). La web y el kiosco hablan con la API desde el servidor de Next (BFF); la app móvil, directo con la API.
 
@@ -51,7 +51,8 @@ Sólo la primera vez: `php artisan key:generate` y crear al administrador del si
 | `SANCTUM_EXPIRACION_MINUTOS` | 43200 (30 días) o menos |
 | `PROXIES_CONFIABLES` | IP del nginx y del servidor de Next |
 | `CHECKPOINT_ZONA_HORARIA` | `America/Mexico_City` (horario de tareas programadas) |
-| `MAIL_*` | para los avisos de vencimiento de suscripción |
+| `MAIL_*` | avisos de vacaciones y de vencimiento de suscripción. Lumbyte: `MAIL_MAILER=smtp`, `MAIL_SCHEME=smtps`, `MAIL_HOST=kron.lumbyte.com.mx`, `MAIL_PORT=465`, `MAIL_USERNAME`/`MAIL_FROM_ADDRESS=no-reply@kron.lumbyte.com.mx`, `MAIL_PASSWORD` (la de la cuenta). Los correos salen por la cola: requiere el worker |
+| `KRON_PORTAL_URL` | dirección del portal web, para los botones de los correos |
 | `FACIAL_UMBRAL_COINCIDENCIA` | calibrado con fotos reales (ver `facial:evaluar`) |
 
 > Si se pierden `APP_KEY` o `FACIAL_LLAVE`, las plantillas faciales cifradas ya no se pueden leer y cada empleado tendría que volver a registrar su rostro. Guárdelas fuera del servidor (gestor de secretos).
@@ -105,7 +106,7 @@ eas build --profile production --platform all     # versiones para tiendas (núm
 eas submit --profile production --platform all    # requiere cuentas de Google Play y Apple Developer
 ```
 
-Identificador: `com.lumbyte.checkpoint`. Permisos que pide: ubicación sólo en uso (no en segundo plano) y cámara (no micrófono); los textos están en `app.json`. Para la ficha de la tienda: aviso de privacidad público y explicación del uso de ubicación y del reconocimiento facial.
+Identificador: `com.lumbyte.kron`. Permisos que pide: ubicación sólo en uso (no en segundo plano) y cámara (no micrófono); los textos están en `app.json`. Para la ficha de la tienda: aviso de privacidad público y explicación del uso de ubicación y del reconocimiento facial.
 
 ## 4. Verificación después de desplegar
 

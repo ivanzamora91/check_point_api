@@ -23,6 +23,9 @@ class SolicitudTiempoExtra extends ModeloBase
     /** Ocupan el día: no se puede pedir otra mientras exista una de éstas. */
     public const ACTIVAS = [self::PENDIENTE, self::APROBADA, self::PARCIAL];
 
+    /** Motivo con que queda registrada la autorización directa (sin que nadie lo pidiera). */
+    public const MOTIVO_DIRECTA = 'Autorización del extra calculado';
+
     /** Con minutos autorizados. */
     public const AUTORIZADAS = [self::APROBADA, self::PARCIAL];
 
@@ -61,5 +64,11 @@ class SolicitudTiempoExtra extends ModeloBase
     public function revisor(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'revisado_por');
+    }
+
+    /** La decidió el autorizador sin justificación previa del empleado o su supervisor. */
+    public function esDirecta(): bool
+    {
+        return $this->motivo === self::MOTIVO_DIRECTA && $this->solicitado_por === $this->revisado_por;
     }
 }

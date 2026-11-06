@@ -34,17 +34,17 @@ class NotificacionVencimiento extends Notification
 
         return match ($this->tipo) {
             'suspension' => $mensaje
-                ->subject("Check Point: la cuenta {$cuenta} fue suspendida")
+                ->subject("Kron: la cuenta {$cuenta} fue suspendida")
                 ->error()
                 ->line("La suscripción de {$cuenta} venció el {$vencimiento} y terminó el periodo de gracia.")
                 ->line('Sus usuarios y empleados ya no pueden registrar asistencia. La información se conserva.')
                 ->line('Para reactivar el servicio, contacte a su ejecutivo de cuenta.'),
             'gracia' => $mensaje
-                ->subject("Check Point: la suscripción de {$cuenta} venció")
+                ->subject("Kron: la suscripción de {$cuenta} venció")
                 ->line("La suscripción venció el {$vencimiento}. El servicio seguirá funcionando hasta el {$limite}.")
                 ->line('Después de esa fecha la cuenta se suspenderá automáticamente si no se renueva.'),
             default => $mensaje
-                ->subject("Check Point: la suscripción de {$cuenta} vence en {$this->diasRestantes} día(s)")
+                ->subject("Kron: la suscripción de {$cuenta} vence en {$this->diasRestantes} día(s)")
                 ->line("La suscripción de {$cuenta} vence el {$vencimiento}.")
                 ->line('Renueve a tiempo para que sus empleados no dejen de registrar asistencia.'),
         };

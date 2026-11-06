@@ -79,7 +79,10 @@ it('calcula un día completo con retardo en cuanto se registran las checadas', f
         ->and($jornada->minuto_retardo)->toBe(20)
         ->and($jornada->minuto_extra_calculado)->toBe(0)
         ->and($jornada->intervalos)->toHaveCount(1)
-        ->and(Incidencia::where('tipo', 'retardo')->sole()->minuto)->toBe(20);
+        ->and(Incidencia::where('tipo', 'retardo')->sole()->minuto)->toBe(20)
+        // Sigue abierta aunque el día se recalculó con la salida (sólo se descarta lo que ya no aplica).
+        ->and(Incidencia::where('tipo', 'retardo')->sole()->estatus)->toBe('abierta')
+        ->and(Incidencia::where('tipo', 'checada_faltante')->sole()->estatus)->toBe('descartada');
 });
 
 it('marca falta sólo en días laborales sin checadas, sin permiso y ya terminados', function () {
@@ -224,6 +227,35 @@ it('el empleado solicita permisos y recursos humanos los autoriza', function () 
         ->assertOk()->assertJsonPath('data.estatus', 'autorizado');
     $this->postJson("{$this->base}/permisos-laborales/{$id}/cancelacion", ['comentario' => 'Cambió de fechas'])
         ->assertOk()->assertJsonPath('data.estatus', 'cancelado');
+});
+
+it('el empleado retira su solicitud pendiente, pero no la autorizada ni la de otro', function () {
+    app(ServicioCredenciales::class)->generarParaEmpleado($this->empleado, false, $this->admin);
+    $usuario = $this->empleado->refresh()->usuario;
+    Sanctum::actingAs($usuario);
+    $vacaciones = collect($this->getJson('/api/v1/mi/permisos')->json('tipos'))->firstWhere('nombre', 'Vacaciones')['id'];
+    $solicitar = fn (string $desde, string $hasta) => $this->postJson('/api/v1/mi/permisos', [
+        'tipo_permiso_id' => $vacaciones, 'fecha_inicio' => $desde, 'fecha_fin' => $hasta,
+    ])->assertCreated()->json('data.id');
+
+    $pendiente = $solicitar('2026-03-16', '2026-03-17');
+    $this->postJson("/api/v1/mi/permisos/{$pendiente}/cancelacion")
+        ->assertOk()->assertJsonPath('data.estatus', 'cancelado');
+    // Ya retirada, las mismas fechas se pueden volver a pedir.
+    $autorizado = $solicitar('2026-03-16', '2026-03-17');
+
+    Sanctum::actingAs($this->admin);
+    $this->postJson("{$this->base}/permisos-laborales/{$autorizado}/decision", ['decision' => 'autorizar'])->assertOk();
+
+    Sanctum::actingAs($usuario);
+    $this->postJson("/api/v1/mi/permisos/{$autorizado}/cancelacion")->assertStatus(422)->assertJsonPath('codigo', 'PERMISO_NO_PENDIENTE');
+
+    $otro = Empleado::factory()->for($this->empresa)->create();
+    $ajeno = $otro->permisosLaborales()->create([
+        'empresa_id' => $this->empresa->id, 'tipo_permiso_id' => $vacaciones, 'fecha_inicio' => '2026-03-23',
+        'fecha_fin' => '2026-03-23', 'estatus' => 'pendiente', 'solicitado_por' => $this->admin->id,
+    ]);
+    $this->postJson("/api/v1/mi/permisos/{$ajeno->id}/cancelacion")->assertNotFound();
 });
 
 it('el cálculo nocturno cierra el día anterior', function () {

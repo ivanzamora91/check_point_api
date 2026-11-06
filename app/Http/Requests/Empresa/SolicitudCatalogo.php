@@ -34,6 +34,7 @@ class SolicitudCatalogo extends SolicitudEmpresaBase
 
         if ($tabla === 'departamentos') {
             $reglas['division_id'] = ['nullable', 'integer', $this->existeEnEmpresa('divisiones')];
+            $reglas['jefe_empleado_id'] = ['nullable', 'integer', $this->existeEnEmpresa('empleados')->where('estatus', 'alta')];
         }
 
         return $reglas;
