@@ -29,7 +29,8 @@ opcache.enable=1
 ### Pasos (primera vez y en cada versión)
 
 ```bash
-composer install --no-dev --optimize-autoloader   # descarga también ONNX Runtime (verifica SHA-256)
+composer install --no-dev --optimize-autoloader   # instala también ONNX Runtime desde NuGet (verifica SHA-256)
+php artisan facial:instalar-onnxruntime           # sólo si composer avisó que ONNX Runtime no se instaló
 php artisan facial:descargar-modelos              # modelos YuNet + SFace (~38 MB), una sola vez
 php artisan migrate --force
 php artisan db:seed --class=PermisosSeeder --force # sincroniza permisos y roles plantilla (en cada versión)

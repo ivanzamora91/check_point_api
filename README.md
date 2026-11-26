@@ -86,7 +86,7 @@ php -d extension=ffi artisan facial:evaluar carpeta/                   # carpeta
 php -d extension=ffi vendor/bin/pest                                   # incluye las pruebas faciales
 ```
 - No hace falta editar `php.ini`: en CLI basta `-d extension=ffi`. En el servidor (FPM/Octane) se habilita `extension=ffi` y `ffi.enable=true`.
-- `composer install` descarga la librería nativa de ONNX Runtime (release oficial de Microsoft, con verificación SHA-256).
+- `composer install` instala la librería nativa de ONNX Runtime desde el paquete oficial de Microsoft en NuGet (`Microsoft.ML.OnnxRuntime`, con verificación SHA-256), porque las releases de GitHub de `microsoft/onnxruntime` ya no están disponibles. Si falla, el resto del sistema funciona pero el reconocimiento facial no: reintentar con `php artisan facial:instalar-onnxruntime` (`--forzar` para reinstalar). Al actualizar `ankane/onnxruntime` hay que agregar el SHA-256 del nuevo `.nupkg` en `App\Support\InstaladorOnnxRuntime::SHA256_NUGET`.
 - Umbral de coincidencia en `FACIAL_UMBRAL_COINCIDENCIA` (0.363 por defecto); se calibra con `facial:evaluar` y fotos reales.
 - Servidor de desarrollo: `.claude/launch.json` arranca la API con `PHP_INI_SCAN_DIR` apuntando a `.claude/php/ffi.ini` (FFI sólo para este proyecto, sin tocar el `php.ini` de XAMPP).
 - `ServicioReconocimientoFacial`: registro (con consentimiento; plantillas cifradas con `FACIAL_LLAVE` o `APP_KEY`), verificación 1:1 (app), identificación 1:N (kiosco, `FACIAL_MARGEN_IDENTIFICACION`) y prueba de vida por giro de cabeza (`FACIAL_GIRO_MINIMO`). No se guardan imágenes.
