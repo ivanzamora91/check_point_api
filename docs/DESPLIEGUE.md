@@ -10,6 +10,8 @@ Tableta kiosco ──► app.<dominio>/kiosco
 
 ## 1. Servidor de la API
 
+**¿Hosting con cPanel u otro sin consola?** Antes de montar nada, suba `herramientas/diagnostico-servidor.php` a `public_html` (cambie `CLAVE` y `RUTA_API` dentro del archivo), ábralo con `?clave=...` y bórrelo al terminar: dice si FFI funciona en la web, si ONNX Runtime carga (y puede instalarlo desde NuGet con un botón) y qué límites o extensiones faltan.
+
 **Requisitos**: VPS o servidor propio (los hostings compartidos desactivan FFI). PHP 8.2+ con `ffi`, `gd`, `pdo_mysql`, `mbstring`, `zip`, `bcmath`, `intl`, `opcache`; MariaDB 10.6+ o MySQL 8; Redis; nginx; supervisor.
 
 `php.ini` de producción:
