@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\AprobacionPermiso;
 use App\Models\PermisoLaboral;
+use App\Servicios\ServicioVacaciones;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -28,7 +29,8 @@ class SolicitudVacacionesResource extends JsonResource
             ]),
             'fecha_inicio' => $this->fecha_inicio->toDateString(),
             'fecha_fin' => $this->fecha_fin->toDateString(),
-            'dias' => $this->dia,
+            // Las solicitudes anteriores a activar el módulo no guardan los días: se calculan con sus fechas.
+            'dias' => app(ServicioVacaciones::class)->diasDe($this->resource),
             'estatus' => $this->estatus,
             'motivo' => $this->motivo,
             'comentario' => $this->comentario,

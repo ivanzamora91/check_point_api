@@ -13,6 +13,7 @@ use App\Models\Usuario;
 use App\Models\UsuarioAmbito;
 use App\Notifications\NotificacionVacaciones;
 use App\Servicios\ServicioCredenciales;
+use App\Servicios\ServicioVacaciones;
 use Database\Seeders\PermisosSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -441,4 +442,30 @@ it('el jefe del departamento aprueba a quien no tiene jefe propio; la excepción
     // Sus propias vacaciones no las aprueba ella: el paso del jefe se omite.
     $this->postJson('/api/v1/mi/vacaciones', ['fecha_inicio' => '2026-03-17', 'fecha_fin' => '2026-03-17'])
         ->assertCreated()->assertJsonPath('data.pasos.0.estatus', 'omitido')->assertJsonPath('data.paso_actual', 2);
+});
+
+it('las vacaciones pedidas antes de activar el módulo (sin días ni pasos) se muestran, cuentan y se pueden cancelar', function () {
+    // Así quedaba una solicitud del flujo genérico de permisos: sólo fechas, sin días hábiles ni pasos de aprobación.
+    $vieja = PermisoLaboral::create([
+        'empresa_id' => $this->empresa->id, 'empleado_id' => $this->rosa->id,
+        'tipo_permiso_id' => app(ServicioVacaciones::class)->tipoVacaciones($this->empresa)->id,
+        'fecha_inicio' => '2026-03-16', 'fecha_fin' => '2026-03-18', // lunes a miércoles: 3 días hábiles
+        'estatus' => PermisoLaboral::PENDIENTE, 'solicitado_por' => $this->admin->id,
+    ]);
+    expect($vieja->fresh()->dia)->toBeNull();
+
+    $this->getJson("{$this->base}/vacaciones/empleados/{$this->rosa->id}")
+        ->assertOk()
+        ->assertJsonPath('data.solicitudes.0.id', $vieja->id)
+        ->assertJsonPath('data.solicitudes.0.dias', 3)
+        ->assertJsonPath('data.solicitudes.0.pasos', [])
+        ->assertJsonPath('data.saldo.comprometido', 3)
+        ->assertJsonPath('data.saldo.disponible', 13);
+
+    // Nadie puede aprobarla en el flujo nuevo (no tiene pasos): RH la cancela y los días vuelven a estar disponibles.
+    $this->postJson("{$this->base}/vacaciones/solicitudes/{$vieja->id}/cancelacion", ['comentario' => 'Registrada antes del módulo'])
+        ->assertOk()->assertJsonPath('data.estatus', PermisoLaboral::CANCELADO);
+    $this->getJson("{$this->base}/vacaciones/empleados/{$this->rosa->id}")
+        ->assertJsonPath('data.saldo.comprometido', 0)
+        ->assertJsonPath('data.saldo.disponible', 16);
 });

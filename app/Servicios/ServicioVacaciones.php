@@ -137,7 +137,7 @@ class ServicioVacaciones
             ];
         });
 
-        $comprometido = (float) $this->pendientes($empleado)->sum('dia');
+        $comprometido = (float) $this->pendientes($empleado)->sum(fn (PermisoLaboral $p) => $this->diasDe($p, $empleado));
         $restante = (float) $renglones->sum('restante');
 
         return [
@@ -331,13 +331,26 @@ class ServicioVacaciones
         }
     }
 
+    /**
+     * Días hábiles de una solicitud. Las registradas en el flujo genérico de permisos antes de activar el módulo
+     * no guardan `dia`: se calculan con sus fechas, el turno y los festivos del empleado.
+     */
+    public function diasDe(PermisoLaboral $permiso, ?Empleado $empleado = null): float
+    {
+        if ($permiso->dia !== null) {
+            return (float) $permiso->dia;
+        }
+
+        return (float) $this->diasHabiles($empleado ?? $permiso->empleado, $permiso->fecha_inicio->toDateString(), $permiso->fecha_fin->toDateString());
+    }
+
     /** Solicitudes de vacaciones pendientes del empleado. */
     private function pendientes(Empleado $empleado): Collection
     {
         return $empleado->permisosLaborales()
             ->where('estatus', PermisoLaboral::PENDIENTE)
             ->whereHas('tipo', fn ($q) => $q->where('clave', 'VAC'))
-            ->get(['id', 'dia']);
+            ->get(['id', 'empleado_id', 'fecha_inicio', 'fecha_fin', 'dia']);
     }
 
     private function crearPasos(PermisoLaboral $permiso, Empleado $empleado, PoliticaVacaciones $politica, Usuario $solicitante): void
